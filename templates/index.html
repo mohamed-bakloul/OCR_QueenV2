@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OCR2 - Extraction de données depuis factures</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📄 OCR2 - Extraction de données depuis factures</h1>
+            <p class="subtitle">Utilise Qwen2-VL pour extraire automatiquement les données de vos factures</p>
+        </header>
+
+        <main>
+            <div class="upload-section">
+                <form id="uploadForm" enctype="multipart/form-data">
+                    <div class="file-input-wrapper">
+                        <input type="file" id="fileInput" name="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.bmp" required>
+                        <label for="fileInput" class="file-label">
+                            <span class="file-icon">📁</span>
+                            <span class="file-text">Choisir un fichier (PDF ou image)</span>
+                        </label>
+                    </div>
+                    <button type="submit" id="submitBtn" class="submit-btn">
+                        <span class="btn-text">Analyser la facture</span>
+                        <span class="btn-loader" style="display: none;">⏳</span>
+                    </button>
+                </form>
+            </div>
+
+            <div id="loadingSection" class="loading-section" style="display: none;">
+                <div class="spinner"></div>
+                <p>Analyse en cours avec Qwen2-VL...</p>
+                <p class="loading-note">Cela peut prendre quelques instants lors du premier chargement du modèle.</p>
+            </div>
+
+            <div id="resultSection" class="result-section" style="display: none;">
+                <h2>📊 Données extraites</h2>
+                <div class="result-grid">
+                    <div class="result-item">
+                        <label>Société</label>
+                        <div class="result-value" id="societe">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Date facture</label>
+                        <div class="result-value" id="date_facture">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Numéro client</label>
+                        <div class="result-value" id="numero_client">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Numéro facture</label>
+                        <div class="result-value" id="numero_facture">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Mode règlement</label>
+                        <div class="result-value" id="mode_reglement">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Date échéance</label>
+                        <div class="result-value" id="date_echeance">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Total HT</label>
+                        <div class="result-value" id="total_ht">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Total TVA</label>
+                        <div class="result-value" id="total_tva">-</div>
+                    </div>
+                    <div class="result-item">
+                        <label>Total TTC</label>
+                        <div class="result-value" id="total_ttc">-</div>
+                    </div>
+                </div>
+
+                <div class="json-section">
+                    <h3>JSON complet</h3>
+                    <pre id="jsonOutput" class="json-output"></pre>
+                    <button id="copyBtn" class="copy-btn">📋 Copier le JSON</button>
+                </div>
+            </div>
+
+            <div id="errorSection" class="error-section" style="display: none;">
+                <h2>❌ Erreur</h2>
+                <p id="errorMessage"></p>
+            </div>
+        </main>
+
+        <footer>
+            <p>Powered by Qwen2-VL & Flask</p>
+        </footer>
+    </div>
+
+    <script>
+        const form = document.getElementById('uploadForm');
+        const fileInput = document.getElementById('fileInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const loadingSection = document.getElementById('loadingSection');
+        const resultSection = document.getElementById('resultSection');
+        const errorSection = document.getElementById('errorSection');
+        const jsonOutput = document.getElementById('jsonOutput');
+        const copyBtn = document.getElementById('copyBtn');
+
+        // Mise à jour du label du fichier
+        fileInput.addEventListener('change', function(e) {
+            const fileName = e.target.files[0]?.name || 'Choisir un fichier (PDF ou image)';
+            document.querySelector('.file-text').textContent = fileName;
+        });
+
+        // Soumission du formulaire
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const file = fileInput.files[0];
+            if (!file) {
+                showError('Veuillez sélectionner un fichier');
+                return;
+            }
+
+            // Masquer les sections précédentes
+            resultSection.style.display = 'none';
+            errorSection.style.display = 'none';
+            loadingSection.style.display = 'block';
+            submitBtn.disabled = true;
+            submitBtn.querySelector('.btn-text').style.display = 'none';
+            submitBtn.querySelector('.btn-loader').style.display = 'inline';
+
+            // Créer FormData
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/extract', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                loadingSection.style.display = 'none';
+                submitBtn.disabled = false;
+                submitBtn.querySelector('.btn-text').style.display = 'inline';
+                submitBtn.querySelector('.btn-loader').style.display = 'none';
+
+                if (data.success) {
+                    // Afficher les résultats
+                    displayResults(data.data);
+                    jsonOutput.textContent = data.json;
+                    resultSection.style.display = 'block';
+                } else {
+                    showError(data.error || 'Une erreur est survenue');
+                }
+            } catch (error) {
+                loadingSection.style.display = 'none';
+                submitBtn.disabled = false;
+                submitBtn.querySelector('.btn-text').style.display = 'inline';
+                submitBtn.querySelector('.btn-loader').style.display = 'none';
+                showError('Erreur de connexion : ' + error.message);
+            }
+        });
+
+        function displayResults(data) {
+            // Remplir tous les champs
+            document.getElementById('societe').textContent = data.societe || '-';
+            document.getElementById('date_facture').textContent = data.date_facture || '-';
+            document.getElementById('numero_client').textContent = data.numero_client || '-';
+            document.getElementById('numero_facture').textContent = data.numero_facture || '-';
+            document.getElementById('mode_reglement').textContent = data.mode_reglement || '-';
+            document.getElementById('date_echeance').textContent = data.date_echeance || '-';
+            document.getElementById('total_ht').textContent = data.total_ht || '-';
+            document.getElementById('total_tva').textContent = data.total_tva || '-';
+            document.getElementById('total_ttc').textContent = data.total_ttc || '-';
+        }
+
+        function showError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            errorSection.style.display = 'block';
+        }
+
+        // Copier le JSON
+        copyBtn.addEventListener('click', function() {
+            const text = jsonOutput.textContent;
+            navigator.clipboard.writeText(text).then(function() {
+                copyBtn.textContent = '✅ Copié !';
+                setTimeout(function() {
+                    copyBtn.textContent = '📋 Copier le JSON';
+                }, 2000);
+            });
+        });
+    </script>
+</body>
+</html>
+

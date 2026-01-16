@@ -1,0 +1,21 @@
+# Dépendances pour OCR2 - Extraction de données depuis factures
+
+# Framework web
+flask>=3.0.0
+werkzeug>=3.0.0
+
+# Modèle Qwen2-VL et dépendances
+transformers>=4.40.0
+torch>=2.0.0
+accelerate>=0.30.0
+qwen-vl-utils>=0.0.14
+
+# Traitement d'images
+Pillow>=10.0.0
+
+# Conversion PDF
+pdf2image>=1.16.0
+
+# Utilitaires
+python-dotenv>=1.0.0
+
